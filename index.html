@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tagebuch</title>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://huggingface.co https://*.huggingface.co https://*.hf.co; media-src blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#ff6b4a" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#6b2115" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Tagebuch">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+
+<main id="gate" hidden>
+  <form id="gateForm">
+    <h1 id="gateTitle">Tagebuch</h1>
+    <p id="gateText"></p>
+    <input type="text" name="username" value="Tagebuch" autocomplete="username" hidden>
+    <label for="pw">Passwort</label>
+    <input id="pw" type="password" required>
+    <div id="pw2Row" hidden>
+      <label for="pw2">Passwort wiederholen</label>
+      <input id="pw2" type="password" autocomplete="new-password">
+    </div>
+    <p class="err" id="gateErr" role="alert"></p>
+    <button class="dark" id="gateBtn">Öffnen</button>
+  </form>
+</main>
+
+<div id="app" hidden>
+  <section id="rec" aria-label="Aufnahme">
+    <header>
+      <button class="round" id="lockBtn" aria-label="Tagebuch sperren" title="Sperren"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
+      <button class="round" id="setBtn" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
+    </header>
+    <div class="now">
+      <h1 id="today"></h1>
+      <p id="clock"></p>
+    </div>
+    <canvas id="wave" aria-hidden="true"></canvas>
+    <p id="recState" role="status">Tippen und erzählen</p>
+    <div class="ctl">
+      <button class="round" id="pauseBtn" hidden aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M9 6v12M15 6v12"/></svg></button>
+      <button id="mic" aria-label="Aufnahme starten"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><i></i></button>
+      <button class="round" id="writeBtn" aria-label="Eintrag schreiben" title="Schreiben"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg></button>
+    </div>
+  </section>
+
+  <section id="list" aria-label="Einträge">
+    <div class="tools"><input id="q" type="search" placeholder="Einträge durchsuchen" aria-label="Einträge durchsuchen"></div>
+    <div id="model" hidden>
+      <p id="modelText"></p>
+      <progress id="modelBar" max="100" hidden></progress>
+      <button class="dark" id="modelBtn">Jetzt laden</button>
+    </div>
+    <div id="entries"></div>
+  </section>
+</div>
+
+<dialog id="entry" aria-label="Eintrag">
+  <header>
+    <button class="round" id="backBtn" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
+    <span id="saved" role="status"></span>
+    <button class="round" id="delBtn" aria-label="Eintrag löschen" title="Löschen"><svg viewBox="0 0 24 24"><path d="M5 7h14M10 7V4h4v3M7 7l1 13h8l1-13"/></svg></button>
+  </header>
+  <h2 id="eDate"></h2>
+  <p id="eTime"></p>
+  <audio id="eAudio" controls hidden></audio>
+  <p id="eState"></p>
+  <textarea id="eText" aria-label="Text des Eintrags" placeholder="Schreib etwas …"></textarea>
+  <button id="redoBtn" class="plain" hidden>Aufnahme neu transkribieren</button>
+</dialog>
+
+<dialog id="settings" aria-label="Einstellungen">
+  <header><h2>Einstellungen</h2><button class="round" id="setClose" aria-label="Schließen"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
+  <label for="lang">Gesprochene Sprache</label>
+  <select id="lang"><option value="german">Deutsch</option><option value="english">Englisch</option><option value="turkish">Türkisch</option><option value="french">Französisch</option><option value="italian">Italienisch</option><option value="spanish">Spanisch</option><option value="portuguese">Portugiesisch</option><option value="polish">Polnisch</option><option value="russian">Russisch</option><option value="ukrainian">Ukrainisch</option><option value="arabic">Arabisch</option><option value="croatian">Kroatisch</option><option value="dutch">Niederländisch</option></select>
+  <label for="size">Spracherkennung</label>
+  <select id="size"><option value="onnx-community/whisper-small">Genau (ca. 250 MB)</option><option value="onnx-community/whisper-base">Schnell, mehr Fehler (ca. 80 MB)</option></select>
+  <label for="auto">Automatisch sperren nach</label>
+  <select id="auto"><option value="1">1 Minute</option><option value="5">5 Minuten</option><option value="15">15 Minuten</option><option value="60">1 Stunde</option></select>
+  <h3>Sicherung</h3>
+  <p>Die Einträge liegen nur auf diesem Gerät. Speichere ab und zu eine Sicherung. Sie bleibt mit deinem jetzigen Passwort verschlüsselt.</p>
+  <div class="row"><button class="dark" id="expBtn">Sicherung speichern</button><button class="plain" id="impBtn">Sicherung einspielen</button></div>
+  <input id="impFile" type="file" hidden>
+  <button class="plain" id="txtBtn">Als lesbaren Text speichern (unverschlüsselt)</button>
+  <h3>Passwort ändern</h3>
+  <form id="pwForm">
+    <input type="text" name="username" value="Tagebuch" autocomplete="username" hidden>
+    <label for="old">Jetziges Passwort</label><input id="old" type="password" autocomplete="current-password" required>
+    <label for="new1">Neues Passwort</label><input id="new1" type="password" autocomplete="new-password" minlength="8" required>
+    <label for="new2">Neues Passwort wiederholen</label><input id="new2" type="password" autocomplete="new-password" minlength="8" required>
+    <button class="dark">Passwort ändern</button>
+  </form>
+  <p id="setMsg" role="status"></p>
+</dialog>
+
+<dialog id="ask">
+  <form method="dialog">
+    <h2 id="askTitle"></h2><p id="askText"></p>
+    <div id="askPwRow" hidden><label for="askPw">Passwort der Sicherung</label><input id="askPw" type="password" autocomplete="off"></div>
+    <div class="row"><button class="dark" value="ok" id="askOk"></button><button class="plain" value="" formnovalidate>Abbrechen</button></div>
+  </form>
+</dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>
