@@ -1,5 +1,5 @@
 // Verschlüsselung (AES-GCM) und Speicherung (IndexedDB).
-// Ein zufälliger Datenschlüssel verschlüsselt alles; er selbst ist mit dem Passwort verpackt.
+// Ein zufälliger Datenschlüssel verschlüsselt alles; er selbst ist mit dem Code verpackt.
 const enc = new TextEncoder(), dec = new TextDecoder();
 const ITER = 600000;
 const b64 = u => { let s = ''; for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode(...u.subarray(i, i + 32768)); return btoa(s); };
@@ -43,20 +43,21 @@ export async function open() {
   const r = indexedDB.open('tagebuch', 1);
   r.onupgradeneeded = () => ['meta', 'entries', 'audio'].forEach(s => r.result.createObjectStore(s));
   db = await req(r);
-  return !!(await req(read('meta').get('vault')));
+  const v = await req(read('meta').get('vault'));
+  return v ? v.kind || 'password' : ''; // 'pin', 'password' (alte Version) oder leer
 }
 export async function create(pw) {
   const raw = crypto.getRandomValues(new Uint8Array(32));
-  const v = await makeVault(pw, raw);
+  const v = { ...await makeVault(pw, raw), kind: 'pin' };
   await write(['meta'], m => m.add(v, 'vault'));
   key = await importKey(raw);
 }
 export async function unlock(pw) {
   key = await importKey(await openVault(await req(read('meta').get('vault')), pw));
 }
-export async function changePassword(old, neu) {
+export async function changeCode(old, neu) {
   const raw = await openVault(await req(read('meta').get('vault')), old);
-  const v = await makeVault(neu, raw);
+  const v = { ...await makeVault(neu, raw), kind: 'pin' };
   await write(['meta'], m => m.put(v, 'vault'));
 }
 
@@ -79,17 +80,18 @@ export async function getAudio(id, mime) {
   return new Blob(await Promise.all(boxes.map((b, i) => unseal(key, b, `a${id}/${keys[i][1]}`))), { type: mime });
 }
 
-// Sicherung: eine Zeile JSON je Datensatz, Inhalte bleiben verschlüsselt.
-export async function exportBackup() {
-  const v = await req(read('meta').get('vault'));
+// Sicherung: eine Zeile JSON je Datensatz, neu verschlüsselt mit eigenem Schlüssel und eigenem Passwort.
+export async function exportBackup(pw) {
+  const raw = crypto.getRandomValues(new Uint8Array(32)), v = await makeVault(pw, raw), out = await importKey(raw);
+  const move = async (box, label) => b64(await seal(out, await unseal(key, box, label), label));
   const parts = [JSON.stringify({ tagebuch: 1, iter: v.iter, salt: b64(v.salt), key: b64(v.key) }) + '\n'];
   const ids = await req(read('entries').getAllKeys());
   for (const id of ids) {
     const box = await req(read('entries').get(id));
     if (!box) continue;
-    parts.push(JSON.stringify({ e: id, d: b64(box) }) + '\n');
+    parts.push(JSON.stringify({ e: id, d: await move(box, 'e' + id) }) + '\n');
     for (const k of await req(read('audio').getAllKeys(audioRange(id))))
-      parts.push(new Blob([JSON.stringify({ a: id, n: k[1], d: b64(await req(read('audio').get(k))) }) + '\n']));
+      parts.push(new Blob([JSON.stringify({ a: id, n: k[1], d: await move(await req(read('audio').get(k)), `a${id}/${k[1]}`) }) + '\n']));
   }
   return new Blob(parts, { type: 'application/octet-stream' });
 }

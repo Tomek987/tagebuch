@@ -30,46 +30,93 @@ const save = e => queue(() => entries.has(e.id) && store.putEntry(e));
 function fail(t) { $('recState').textContent = t; $('saved').textContent = t; }
 
 /* ---------- Sperre ---------- */
-let setup = false;
+// step: 'enter' (öffnen), 'new' und 'again' (Code festlegen), 'old' (Passwort aus der alten Version)
+let step = '', digits = '', first = '', oldPw = '', checking = false;
 async function start() {
   if (!window.isSecureContext || !crypto.subtle) return gateNote('Die App braucht eine sichere Adresse (https), sonst funktionieren Mikrofon und Verschlüsselung nicht.');
   if (!await onlyTab()) return gateNote('Das Tagebuch ist schon in einem anderen Fenster offen. Schließe es dort und lade diese Seite neu.');
-  setup = !await store.open();
-  $('gateTitle').textContent = setup ? 'Dein Tagebuch' : 'Tagebuch';
-  $('gateText').textContent = setup
-    ? 'Lege ein Passwort mit mindestens 8 Zeichen fest. Es verschlüsselt alle Einträge. Niemand kann es zurücksetzen: Ohne Passwort sind die Einträge verloren.'
-    : 'Gib dein Passwort ein.';
-  $('pw2Row').hidden = !setup; $('pw2').required = setup;
-  $('pw').autocomplete = setup ? 'new-password' : 'current-password';
-  $('gateBtn').textContent = setup ? 'Tagebuch anlegen' : 'Öffnen';
+  const kind = await store.open();
+  setStep({ pin: 'enter', password: 'old' }[kind] || 'new');
   $('gate').hidden = false;
-  $('pw').focus();
+  if (step === 'old') $('pw').focus();
 }
-function gateNote(t) {
-  $('gate').hidden = false; $('gateText').textContent = t;
-  for (const el of $('gateForm').querySelectorAll('label,input,button')) el.hidden = true;
+function setStep(s, error = '') {
+  step = s; digits = '';
+  $('gateTitle').textContent = s === 'enter' ? 'Tagebuch' : s === 'again' ? 'Noch einmal' : s === 'old' ? 'Neu: Code' : 'Dein Code';
+  $('gateText').textContent = {
+    enter: 'Gib deinen Code ein.',
+    new: 'Wähle 6 Ziffern. Niemand kann den Code zurücksetzen: Ohne ihn sind die Einträge verloren.',
+    again: 'Gib denselben Code zur Bestätigung ein.',
+    old: 'Ab jetzt öffnest du dein Tagebuch mit einem sechsstelligen Code. Gib dafür ein letztes Mal dein Passwort ein.',
+  }[s];
+  $('gateForm').hidden = s !== 'old'; $('pin').hidden = s === 'old';
+  $('pinErr').textContent = error;
+  drawDots(); if (s === 'enter') waitTick();
 }
+function drawDots() {
+  [...$('dots').children].forEach((d, i) => d.classList.toggle('full', i < digits.length));
+  $('dots').setAttribute('aria-label', digits.length + ' von 6 Ziffern');
+}
+function gateNote(t) { $('gate').hidden = false; $('gateText').textContent = t; }
 function onlyTab() {
   if (!navigator.locks) return true;
   // Kurz warten: Beim Neuladen gibt die alte Seite die Sperre erst verzögert frei.
   return new Promise(ok => navigator.locks.request('tagebuch', { signal: AbortSignal.timeout(1500) }, () => { ok(true); return new Promise(() => { }); }).catch(() => ok(false)));
 }
+/* Nach 5 falschen Codes wächst die Wartezeit: 30 s, 1 min, 2 min … höchstens 1 Stunde. */
+const tries = () => JSON.parse(localStorage.getItem('tries') || '{"n":0,"until":0}');
+const waitLeft = () => Math.min(3600, Math.ceil((tries().until - Date.now()) / 1000));
+function countTry() {
+  const n = tries().n + 1;
+  localStorage.setItem('tries', JSON.stringify({ n, until: n < 5 ? 0 : Date.now() + Math.min(3600, 30 * 2 ** (n - 5)) * 1000 }));
+}
+let waiting = 0;
+function waitTick() {
+  clearTimeout(waiting);
+  const left = waitLeft(), blocked = left > 0;
+  for (const b of $('keys').querySelectorAll('button')) b.disabled = blocked;
+  if (blocked) { $('pinErr').textContent = `Zu viele falsche Versuche. Warte noch ${clockOf(left)}.`; waiting = setTimeout(waitTick, 500); }
+  else if ($('pinErr').textContent.startsWith('Zu viele')) $('pinErr').textContent = '';
+}
+function press(k) {
+  if (checking || step === 'old' || !step || (step === 'enter' && waitLeft() > 0)) return;
+  if (k === 'del') digits = digits.slice(0, -1);
+  else if (digits.length < 6) { if (!digits) $('pinErr').textContent = ''; digits += k; }
+  drawDots();
+  if (digits.length === 6) { checking = true; setTimeout(() => codeDone().finally(() => checking = false), 60); }
+}
+$('keys').onclick = e => { const k = e.target.closest('button')?.dataset.k; if (k) press(k); };
+addEventListener('keydown', e => {
+  if ($('gate').hidden || step === 'old' || e.ctrlKey || e.metaKey) return;
+  if (/^[0-9]$/.test(e.key)) press(e.key); else if (e.key === 'Backspace') press('del');
+});
+const weak = c => /^(.)\1*$/.test(c) || '01234567890'.includes(c) || '09876543210'.includes(c);
+async function codeDone() {
+  const code = digits;
+  if (step === 'new') {
+    if (weak(code)) return setStep('new', 'Der Code ist zu leicht zu erraten. Nimm einen anderen.');
+    first = code; return setStep('again');
+  }
+  if (step === 'again' && code !== first) { first = ''; return setStep('new', 'Die Codes waren verschieden. Fang noch einmal an.'); }
+  try {
+    if (step === 'enter') {
+      countTry(); // vor der Prüfung zählen, damit Neuladen nichts bringt
+      try { await store.unlock(code); }
+      catch (e) { if (e.name !== 'OperationError') throw e; return setStep('enter', 'Der Code stimmt nicht.'); }
+    } else if (oldPw) { await store.changeCode(oldPw, code); await store.unlock(code); }
+    else { await store.create(code); navigator.storage?.persist?.(); }
+    localStorage.removeItem('tries');
+    first = oldPw = digits = ''; step = '';
+    await enter();
+  } catch (e) { console.error(e); $('pinErr').textContent = 'Das Tagebuch ließ sich nicht öffnen: ' + e.message; }
+}
 $('gateForm').onsubmit = async ev => {
   ev.preventDefault();
-  const pw = $('pw').value, err = t => { $('gateErr').textContent = t; };
-  if (setup && pw.length < 8) return err('Mindestens 8 Zeichen, bitte.');
-  if (setup && pw !== $('pw2').value) return err('Die Passwörter sind verschieden.');
-  $('gateBtn').disabled = true; err('');
-  try {
-    if (setup) { await store.create(pw); navigator.storage?.persist?.(); }
-    else await store.unlock(pw);
-  } catch (e) {
-    err(e.name === 'OperationError' ? 'Das Passwort stimmt nicht.' : 'Das Tagebuch ließ sich nicht öffnen: ' + e.message);
-    $('gateBtn').disabled = false; $('pw').select();
-    return;
-  }
-  $('pw').value = $('pw2').value = '';
-  try { await enter(); } catch (e) { console.error(e); err('Die Einträge ließen sich nicht lesen: ' + e.message); }
+  $('gateBtn').disabled = true; $('gateErr').textContent = '';
+  const pw = $('pw').value;
+  try { await store.unlock(pw); oldPw = pw; $('pw').value = ''; $('pw').blur(); setStep('new'); }
+  catch (e) { $('gateErr').textContent = e.name === 'OperationError' ? 'Das Passwort stimmt nicht.' : 'Das Tagebuch ließ sich nicht öffnen: ' + e.message; $('pw').select(); }
+  $('gateBtn').disabled = false;
 };
 async function enter() {
   for (const e of await store.loadEntries()) entries.set(e.id, e);
@@ -436,11 +483,21 @@ $('redoBtn').onclick = async () => {
 };
 
 /* ---------- Dialoge ---------- */
-function confirmBox(title, text, ok, withPw = false) {
+// pw: '' (nur Frage), 'given' (Passwort eingeben) oder 'new' (Passwort festlegen)
+function confirmBox(title, text, ok, pw = '') {
   $('askTitle').textContent = title; $('askText').textContent = text; $('askOk').textContent = ok;
-  $('askPwRow').hidden = !withPw; $('askPw').value = '';
+  $('askPwRow').hidden = !pw; $('askPw2Row').hidden = pw !== 'new';
+  $('askPw').value = $('askPw2').value = $('askErr').textContent = '';
+  $('askForm').onsubmit = e => {
+    if (e.submitter?.value === '') return;
+    const err = pw === 'new' && $('askPw').value.length < 8 ? 'Mindestens 8 Zeichen, bitte.'
+      : pw === 'new' && $('askPw').value !== $('askPw2').value ? 'Die Passwörter sind verschieden.'
+        : pw && !$('askPw').value ? 'Gib das Passwort ein.' : '';
+    $('askErr').textContent = err;
+    if (err) e.preventDefault();
+  };
   const d = $('ask'); d.returnValue = ''; d.showModal();
-  return new Promise(r => d.addEventListener('close', () => { const pw = $('askPw').value; $('askPw').value = ''; r(d.returnValue === 'ok' && (withPw ? pw : true)); }, { once: true }));
+  return new Promise(r => d.addEventListener('close', () => { const v = $('askPw').value; $('askPw').value = $('askPw2').value = ''; r(d.returnValue === 'ok' && (pw ? v : true)); }, { once: true }));
 }
 for (const k of ['lang', 'size', 'auto']) {
   $(k).value = prefs[k];
@@ -455,14 +512,17 @@ function download(blob, name) {
 }
 const stamp = () => new Date().toLocaleDateString('sv-SE');
 $('expBtn').onclick = async () => {
-  try { await chain; download(await store.exportBackup(), `tagebuch-${stamp()}.tagebuch`); msg('Sicherung erstellt. Zum Öffnen brauchst du dein jetziges Passwort.'); }
+  const pw = await confirmBox('Sicherung speichern', 'Lege ein Passwort für diese Datei fest, mindestens 8 Zeichen. Du brauchst es, um die Sicherung wieder einzuspielen.', 'Speichern', 'new');
+  if (!pw) return;
+  msg('Wird erstellt …');
+  try { await chain; download(await store.exportBackup(pw), `tagebuch-${stamp()}.tagebuch`); msg('Sicherung erstellt. Merk dir das Passwort dieser Datei.'); }
   catch (e) { console.error(e); msg('Die Sicherung ließ sich nicht erstellen.'); }
 };
 $('impBtn').onclick = () => $('impFile').click();
 $('impFile').onchange = async () => {
   const f = $('impFile').files[0]; $('impFile').value = '';
   if (!f) return;
-  const pw = await confirmBox('Sicherung einspielen', 'Fehlende Einträge werden ergänzt, vorhandene bleiben unverändert.', 'Einspielen', true);
+  const pw = await confirmBox('Sicherung einspielen', 'Fehlende Einträge werden ergänzt, vorhandene bleiben unverändert.', 'Einspielen', 'given');
   if (!pw) return;
   msg('Wird eingespielt …');
   try {
@@ -479,9 +539,10 @@ $('txtBtn').onclick = async () => {
 };
 $('pwForm').onsubmit = async ev => {
   ev.preventDefault();
-  if ($('new1').value !== $('new2').value) return msg('Die neuen Passwörter sind verschieden.');
-  try { await store.changePassword($('old').value, $('new1').value); ev.target.reset(); msg('Passwort geändert. Alte Sicherungen brauchen weiterhin das alte Passwort.'); }
-  catch (e) { msg(e.name === 'OperationError' ? 'Das jetzige Passwort stimmt nicht.' : 'Das Passwort ließ sich nicht ändern.'); }
+  if ($('new1').value !== $('new2').value) return msg('Die neuen Codes sind verschieden.');
+  if (weak($('new1').value)) return msg('Der neue Code ist zu leicht zu erraten.');
+  try { await store.changeCode($('old').value, $('new1').value); ev.target.reset(); msg('Code geändert.'); }
+  catch (e) { msg(e.name === 'OperationError' ? 'Der jetzige Code stimmt nicht.' : 'Der Code ließ sich nicht ändern.'); }
 };
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.error);

@@ -17,19 +17,21 @@
 <body>
 
 <main id="gate" hidden>
-  <form id="gateForm">
+  <div id="gateBox">
     <h1 id="gateTitle">Tagebuch</h1>
     <p id="gateText"></p>
-    <input type="text" name="username" value="Tagebuch" autocomplete="username" hidden>
-    <label for="pw">Passwort</label>
-    <input id="pw" type="password" required>
-    <div id="pw2Row" hidden>
-      <label for="pw2">Passwort wiederholen</label>
-      <input id="pw2" type="password" autocomplete="new-password">
+    <div id="pin" hidden>
+      <div id="dots" role="status" aria-label="0 von 6 Ziffern"><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      <p class="err" id="pinErr" role="alert"></p>
+      <div id="keys"><button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><span></span><button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Letzte Ziffer löschen"><svg viewBox="0 0 24 24"><path d="M9 6h11v12H9l-6-6zM12 10l4 4M16 10l-4 4"/></svg></button></div>
     </div>
-    <p class="err" id="gateErr" role="alert"></p>
-    <button class="dark" id="gateBtn">Öffnen</button>
-  </form>
+    <form id="gateForm" hidden>
+      <label for="pw">Bisheriges Passwort</label>
+      <input id="pw" type="password" autocomplete="current-password" required>
+      <p class="err" id="gateErr" role="alert"></p>
+      <button class="dark" id="gateBtn">Weiter</button>
+    </form>
+  </div>
 </main>
 
 <div id="app" hidden>
@@ -93,25 +95,26 @@
   <label for="auto">Automatisch sperren nach</label>
   <select id="auto"><option value="1">1 Minute</option><option value="5">5 Minuten</option><option value="15">15 Minuten</option><option value="60">1 Stunde</option></select>
   <h3>Sicherung</h3>
-  <p>Die Einträge liegen nur auf diesem Gerät. Speichere ab und zu eine Sicherung. Sie bleibt mit deinem jetzigen Passwort verschlüsselt.</p>
+  <p>Die Einträge liegen nur auf diesem Gerät. Speichere ab und zu eine Sicherung. Dabei vergibst du ein eigenes Passwort für die Datei.</p>
   <div class="row"><button class="dark" id="expBtn">Sicherung speichern</button><button class="plain" id="impBtn">Sicherung einspielen</button></div>
   <input id="impFile" type="file" hidden>
   <button class="plain" id="txtBtn">Als lesbaren Text speichern (unverschlüsselt)</button>
-  <h3>Passwort ändern</h3>
+  <h3>Code ändern</h3>
   <form id="pwForm">
-    <input type="text" name="username" value="Tagebuch" autocomplete="username" hidden>
-    <label for="old">Jetziges Passwort</label><input id="old" type="password" autocomplete="current-password" required>
-    <label for="new1">Neues Passwort</label><input id="new1" type="password" autocomplete="new-password" minlength="8" required>
-    <label for="new2">Neues Passwort wiederholen</label><input id="new2" type="password" autocomplete="new-password" minlength="8" required>
-    <button class="dark">Passwort ändern</button>
+    <label for="old">Jetziger Code</label><input id="old" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" title="6 Ziffern" required>
+    <label for="new1">Neuer Code (6 Ziffern)</label><input id="new1" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" title="6 Ziffern" required>
+    <label for="new2">Neuen Code wiederholen</label><input id="new2" type="password" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="off" title="6 Ziffern" required>
+    <button class="dark">Code ändern</button>
   </form>
   <p id="setMsg" role="status"></p>
 </dialog>
 
 <dialog id="ask">
-  <form method="dialog">
+  <form method="dialog" id="askForm">
     <h2 id="askTitle"></h2><p id="askText"></p>
     <div id="askPwRow" hidden><label for="askPw">Passwort der Sicherung</label><input id="askPw" type="password" autocomplete="off"></div>
+    <div id="askPw2Row" hidden><label for="askPw2">Passwort wiederholen</label><input id="askPw2" type="password" autocomplete="off"></div>
+    <p class="err" id="askErr" role="alert"></p>
     <div class="row"><button class="dark" value="ok" id="askOk"></button><button class="plain" value="" formnovalidate>Abbrechen</button></div>
   </form>
 </dialog>
