@@ -80,7 +80,7 @@ async function enter() {
   }
   unlocked = true; lastActive = Date.now();
   $('gate').hidden = true; $('app').hidden = false;
-  tick(); render(); drawIdle(); work();
+  tick(); goDay(today); work();
 }
 /* Neu laden löscht Schlüssel und Texte zuverlässig aus dem Arbeitsspeicher. */
 async function lock() {
@@ -104,11 +104,70 @@ document.addEventListener('visibilitychange', () => { if (document.hidden) commi
 addEventListener('pagehide', commitText);
 addEventListener('beforeunload', e => { if (recNow || pendingWrites) e.preventDefault(); });
 
-/* ---------- Uhr ---------- */
+/* ---------- Kalender ---------- */
+const dayOf = t => { const d = new Date(t); d.setHours(0, 0, 0, 0); return d; };
+const shift = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+const same = (a, b) => a.toDateString() === b.toDateString();
+const wide = matchMedia('(min-width:900px)');
+let today = dayOf(Date.now()), day = today, shown = new Date(today.getFullYear(), today.getMonth(), 1), month = false, minute = '';
+function goDay(d, scroll = true) {
+  day = dayOf(d > today ? today : d);
+  shown = new Date(day.getFullYear(), day.getMonth(), 1);
+  $('q').value = '';
+  render();
+  if (scroll) toHour();
+}
+/* Zur aktuellen Uhrzeit (heute) oder zum ersten Eintrag des Tages blättern. */
+function toHour() {
+  const el = $('entries').querySelector(same(day, today) ? '.hour.now' : '.item');
+  if (el) el.scrollIntoView({ block: 'center' }); else $('page').scrollTop = 0;
+}
+function renderCal() {
+  $('dayName').textContent = fmt(day, { weekday: 'long' });
+  $('dayDate').textContent = fmt(day, { day: 'numeric', month: 'long', year: 'numeric' });
+  $('nextBtn').disabled = $('todayBtn').disabled = same(day, today);
+  $('monthName').textContent = fmt(shown, { month: 'long', year: 'numeric' });
+  $('nextMonth').disabled = shown.getFullYear() === today.getFullYear() && shown.getMonth() === today.getMonth();
+  const full = month || wide.matches, has = new Set([...entries.values()].map(e => new Date(e.created).toDateString()));
+  const from = full ? shown : day, first = shift(from, -((from.getDay() + 6) % 7));
+  const count = full ? Math.ceil(((shown.getDay() + 6) % 7 + new Date(shown.getFullYear(), shown.getMonth() + 1, 0).getDate()) / 7) * 7 : 7;
+  $('cal').replaceChildren(...['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'].map(t => Object.assign(document.createElement('span'), { textContent: t })),
+    ...Array.from({ length: count }, (_, i) => {
+      const d = shift(first, i);
+      if (full && d.getMonth() !== shown.getMonth()) return document.createElement('i');
+      const b = document.createElement('button'), filled = has.has(d.toDateString());
+      b.textContent = d.getDate(); b.disabled = d > today;
+      b.setAttribute('aria-label', fmt(d, FULL) + (filled ? ', mit Einträgen' : ''));
+      b.classList.toggle('has', filled); b.classList.toggle('now', same(d, today));
+      if (same(d, day)) b.setAttribute('aria-current', 'date');
+      b.onclick = () => { setMonth(false); goDay(d); };
+      return b;
+    }));
+}
+function setMonth(v) { month = v; $('top').classList.toggle('month', v); $('calBtn').setAttribute('aria-expanded', v); }
+$('calBtn').onclick = () => { setMonth(!month); renderCal(); };
+$('prevMonth').onclick = () => { shown = new Date(shown.getFullYear(), shown.getMonth() - 1, 1); renderCal(); };
+$('nextMonth').onclick = () => { shown = new Date(shown.getFullYear(), shown.getMonth() + 1, 1); renderCal(); };
+$('prevBtn').onclick = () => goDay(shift(day, -1));
+$('nextBtn').onclick = () => goDay(shift(day, 1));
+$('todayBtn').onclick = () => goDay(today);
+wide.onchange = () => unlocked && renderCal();
+/* Seite wischen */
+let sx = 0, sy = 0;
+$('page').addEventListener('touchstart', e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+$('page').addEventListener('touchend', e => {
+  const x = e.changedTouches[0].clientX - sx, y = e.changedTouches[0].clientY - sy;
+  if (Math.abs(x) > 70 && Math.abs(x) > 2 * Math.abs(y) && !$('q').value) goDay(shift(day, x > 0 ? -1 : 1));
+}, { passive: true });
+
 function tick() {
-  const n = new Date();
-  $('today').textContent = fmt(n, DAY).replace('. ', '.\u00a0');
-  $('clock').textContent = fmt(n, HM) + ' Uhr';
+  if (!unlocked) return;
+  const m = fmt(Date.now(), HM), t = dayOf(Date.now());
+  if (m === minute) return;
+  minute = m;
+  const follow = same(day, today) && !same(t, today); // Mitternacht: neue Seite aufschlagen
+  today = t;
+  if (follow) goDay(t); else render();
 }
 setInterval(tick, 1000);
 
@@ -141,7 +200,7 @@ async function startRec() {
     mr.start(3000);
     $('rec').classList.add('on'); $('pauseBtn').hidden = false; $('writeBtn').hidden = true;
     $('mic').setAttribute('aria-label', 'Aufnahme beenden');
-    keepAwake(); loopWave();
+    goDay(today); keepAwake(); loopWave();
   } finally { starting = false; }
 }
 const recSecs = r => (r.ms + (r.since ? performance.now() - r.since : 0)) / 1000;
@@ -159,7 +218,7 @@ async function stopRec() {
     setPause(false);
     $('mic').setAttribute('aria-label', 'Aufnahme starten');
     $('recState').textContent = 'Gespeichert';
-    drawIdle(); render(); work();
+    goDay(r.e.created); work();
   })();
 }
 function setPause(p) {
@@ -179,14 +238,13 @@ function bars(levels) {
   const w = cv.clientWidth, h = cv.clientHeight, d = devicePixelRatio || 1;
   if (!w) return;
   cv.width = w * d; cv.height = h * d;
-  const c = cv.getContext('2d'); c.scale(d, d); c.fillStyle = getComputedStyle($('rec')).color;
+  const c = cv.getContext('2d'); c.scale(d, d); c.fillStyle = getComputedStyle(cv).color;
   const n = Math.floor(w / 8);
   for (let i = 0; i < n; i++) {
     const v = levels[levels.length - n + i] || 0, b = Math.max(4, v * h);
     c.beginPath(); c.roundRect(i * 8 + 2, (h - b) / 2, 4, b, 2); c.fill();
   }
 }
-const drawIdle = () => bars([]);
 let lastBar = 0;
 function loopWave(t = 0) {
   const r = recNow; if (!r) return;
@@ -201,7 +259,6 @@ function loopWave(t = 0) {
   bars(r.levels);
   $('recState').textContent = `${r.since ? 'Aufnahme' : 'Pause'} ${clockOf(recSecs(r))}`;
 }
-addEventListener('resize', () => unlocked && !recNow && drawIdle());
 
 /* ---------- Transkription ---------- */
 let worker, reply, loadedModel = '', busy = false, active = null, modelError = '', loadPct = null;
@@ -294,28 +351,33 @@ const label = e => active === e.id ? 'Wird transkribiert …' : { pending: 'Wart
 function render() {
   if (!unlocked) return;
   const q = $('q').value.trim().toLocaleLowerCase(LOCALE), box = $('entries');
-  const all = [...entries.values()].filter(e => e.status !== 'recording').sort((a, b) => b.created - a.created);
-  const hits = q ? all.filter(e => (e.text + ' ' + fmt(e.created, FULL)).toLocaleLowerCase(LOCALE).includes(q)) : all;
-  box.replaceChildren();
+  const all = [...entries.values()].filter(e => e.status !== 'recording').sort((a, b) => a.created - b.created);
   const add = (p, tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text) n.textContent = text; p.append(n); return n; };
-  if (!hits.length) {
-    const p = add(box, 'p', 'empty');
-    add(p, 'b', '', q ? 'Nichts gefunden' : 'Noch keine Einträge');
-    p.append(q ? 'Versuch ein anderes Wort oder ein Datum.' : 'Drück auf das Mikrofon und erzähl von deinem Tag. Datum und Uhrzeit kommen von selbst dazu.');
-    return;
-  }
-  const y = new Date(); y.setDate(y.getDate() - 1);
-  const names = { [new Date().toDateString()]: 'Heute', [y.toDateString()]: 'Gestern' };
-  let day = '';
-  for (const e of hits) {
-    const d = new Date(e.created), k = d.toDateString();
-    if (k !== day) { day = k; add(box, 'h2', 'day', names[k] || fmt(d, d.getFullYear() === new Date().getFullYear() ? DAY : FULL)); }
-    const b = add(box, 'button', 'item');
-    add(b, 'time', '', fmt(d, HM));
+  const card = (p, e) => {
+    const b = add(p, 'button', 'item');
+    add(b, 'time', '', fmt(e.created, HM));
     add(b, 'span', '', e.text.trim() || (label(e) || 'Leerer Eintrag'));
     const info = [e.dur ? 'Aufnahme ' + clockOf(e.dur) : '', e.text.trim() ? label(e) : ''].filter(Boolean).join(', ');
     if (info) add(b, 'small', '', info);
     b.onclick = () => openEntry(e);
+  };
+  renderCal();
+  box.replaceChildren();
+  if (q) { // Suche über alle Tage, neueste zuerst
+    const hits = all.filter(e => (e.text + ' ' + fmt(e.created, FULL)).toLocaleLowerCase(LOCALE).includes(q)).reverse();
+    if (!hits.length) { const p = add(box, 'p', 'empty'); add(p, 'b', '', 'Nichts gefunden'); p.append('Versuch ein anderes Wort oder ein Datum.'); }
+    let last = '';
+    for (const e of hits) { const t = fmt(e.created, FULL); if (t !== last) add(box, 'h2', 'day', last = t); card(box, e); }
+    return;
+  }
+  const mine = all.filter(e => same(new Date(e.created), day)), isToday = same(day, today), nowH = new Date().getHours();
+  const hours = [6, ...mine.map(e => new Date(e.created).getHours()), ...(isToday ? [nowH] : [])];
+  for (let h = Math.min(...hours); h < 24; h++) {
+    const row = add(box, 'div', 'hour');
+    add(row, 'time', '', String(h).padStart(2, '0') + ':00');
+    const col = add(row, 'div');
+    for (const e of mine) if (new Date(e.created).getHours() === h) card(col, e);
+    if (isToday && h === nowH) { row.classList.add('now'); add(col, 'p', 'nowline', fmt(Date.now(), HM)); }
   }
 }
 $('q').oninput = render;
@@ -358,7 +420,7 @@ $('entry').onclose = () => {
 $('backBtn').onclick = () => $('entry').close();
 $('writeBtn').onclick = () => {
   const e = { id: crypto.randomUUID(), created: Date.now(), text: '', status: 'done', dur: 0, mime: '' };
-  entries.set(e.id, e); openEntry(e);
+  entries.set(e.id, e); goDay(today); openEntry(e);
 };
 $('delBtn').onclick = async () => {
   const e = current;

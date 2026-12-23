@@ -6,8 +6,7 @@
 <title>Tagebuch</title>
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' blob: 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' blob: https://huggingface.co https://*.huggingface.co https://*.hf.co; media-src blob:; img-src 'self' data:; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="referrer" content="no-referrer">
-<meta name="theme-color" content="#ff6b4a" media="(prefers-color-scheme: light)">
-<meta name="theme-color" content="#6b2115" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#6b2115">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Tagebuch">
 <link rel="manifest" href="manifest.webmanifest">
@@ -34,15 +33,33 @@
 </main>
 
 <div id="app" hidden>
-  <section id="rec" aria-label="Aufnahme">
+  <section id="top" aria-label="Kalender">
     <header>
+      <button id="todayBtn">Heute</button>
+      <button class="round" id="calBtn" aria-label="Monat anzeigen" aria-expanded="false" title="Monat"><svg viewBox="0 0 24 24"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M8 3v4M16 3v4"/></svg></button>
       <button class="round" id="lockBtn" aria-label="Tagebuch sperren" title="Sperren"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg></button>
       <button class="round" id="setBtn" aria-label="Einstellungen" title="Einstellungen"><svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg></button>
     </header>
-    <div class="now">
-      <h1 id="today"></h1>
-      <p id="clock"></p>
+    <div class="date">
+      <button class="round" id="prevBtn" aria-label="Vorheriger Tag"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button>
+      <div aria-live="polite"><h1 id="dayName"></h1><p id="dayDate"></p></div>
+      <button class="round" id="nextBtn" aria-label="Nächster Tag"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button>
     </div>
+    <div id="monthNav"><button class="round" id="prevMonth" aria-label="Vorheriger Monat"><svg viewBox="0 0 24 24"><path d="M14 6l-6 6 6 6"/></svg></button><b id="monthName"></b><button class="round" id="nextMonth" aria-label="Nächster Monat"><svg viewBox="0 0 24 24"><path d="M10 6l6 6-6 6"/></svg></button></div>
+    <div id="cal"></div>
+  </section>
+
+  <section id="page" aria-label="Tagesseite">
+    <div class="tools"><input id="q" type="search" placeholder="Alle Tage durchsuchen" aria-label="Alle Tage durchsuchen"></div>
+    <div id="model" hidden>
+      <p id="modelText"></p>
+      <progress id="modelBar" max="100" hidden></progress>
+      <button class="dark" id="modelBtn">Jetzt laden</button>
+    </div>
+    <div id="entries"></div>
+  </section>
+
+  <section id="rec" aria-label="Aufnahme">
     <canvas id="wave" aria-hidden="true"></canvas>
     <p id="recState" role="status">Tippen und erzählen</p>
     <div class="ctl">
@@ -50,16 +67,6 @@
       <button id="mic" aria-label="Aufnahme starten"><svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"/></svg><i></i></button>
       <button class="round" id="writeBtn" aria-label="Eintrag schreiben" title="Schreiben"><svg viewBox="0 0 24 24"><path d="M5 19l1-4L16 5l3 3L9 18z"/></svg></button>
     </div>
-  </section>
-
-  <section id="list" aria-label="Einträge">
-    <div class="tools"><input id="q" type="search" placeholder="Einträge durchsuchen" aria-label="Einträge durchsuchen"></div>
-    <div id="model" hidden>
-      <p id="modelText"></p>
-      <progress id="modelBar" max="100" hidden></progress>
-      <button class="dark" id="modelBtn">Jetzt laden</button>
-    </div>
-    <div id="entries"></div>
   </section>
 </div>
 
