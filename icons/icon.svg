@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
 <defs>
-<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#7d2a1c"/><stop offset="1" stop-color="#571810"/></linearGradient>
+<linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1d1b1f"/><stop offset="1" stop-color="#0d0c0e"/></linearGradient>
 <linearGradient id="c" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fffdf7"/><stop offset=".6" stop-color="#f6eedf"/><stop offset="1" stop-color="#e3d3b8"/></linearGradient>
 <linearGradient id="s" x1="0" y1="0" x2="1" y2="0"><stop stop-color="#cdb996"/><stop offset=".45" stop-color="#fbf4e6"/><stop offset="1" stop-color="#d3c09f"/></linearGradient>
 </defs>
 <rect width="512" height="512" fill="url(#bg)"/>
 <g transform="rotate(-7 256 256)">
-<path d="M136 124h252q14 0 14 14v276q0 14-14 14H136z" fill="#3a0e08" opacity=".5" transform="translate(12 14)"/>
+<path d="M136 124h252q14 0 14 14v276q0 14-14 14H136z" fill="#000" opacity=".6" transform="translate(12 14)"/>
 <!-- Buchrückseite und Seitenblock -->
 <path d="M132 104h250q14 0 14 14v286q0 14-14 14H132z" fill="#cbb793"/>
 <path d="M140 380h244v26H140z" fill="#efe2c8"/>
 <path d="M140 387h244M140 393h244M140 399h244" stroke="#b9a37c" stroke-width="2"/>
 <!-- Lesezeichen -->
-<path d="M318 376h30v78l-15-14-15 14z" fill="#bfdcec"/><path d="M318 376h30v22h-30z" fill="#7fa5ba"/>
+<path d="M318 376h30v78l-15-14-15 14z" fill="#ff5a00"/><path d="M318 376h30v22h-30z" fill="#b83f00"/>
 <!-- Deckel -->
 <path d="M132 90h250q14 0 14 14v264q0 14-14 14H132z" fill="url(#c)"/>
 <!-- Rücken mit Bünden -->
@@ -20,10 +20,10 @@
 <g fill="#b59d74"><rect x="110" y="132" width="54" height="9" rx="4"/><rect x="110" y="196" width="54" height="9" rx="4"/><rect x="110" y="268" width="54" height="9" rx="4"/><rect x="110" y="332" width="54" height="9" rx="4"/></g>
 <path d="M170 90v292" stroke="#c9b48d" stroke-width="5"/>
 <!-- Prägung -->
-<g fill="none" stroke="#7d2a1c" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
+<g fill="none" stroke="#0d0c0e" stroke-width="6" stroke-linejoin="round" stroke-linecap="round">
 <path d="M212 116h136q0 22 22 22v196q-22 0-22 22H212q0-22-22-22V138q22 0 22-22z"/>
 <path d="M280 172c30 24 30 104 0 128c-30-24-30-104 0-128zM216 236c22-28 106-28 128 0c-22 28-106 28-128 0z"/></g>
-<circle cx="280" cy="236" r="11" fill="#7d2a1c"/>
+<circle cx="280" cy="236" r="11" fill="#ff5a00"/>
 <!-- Alterspuren -->
 <g fill="#d8c5a0"><path d="M396 350v18q0 14-14 14h-22q26-6 36-32zM396 122v-18q0-14-14-14h-18q22 6 32 32z"/><circle cx="376" cy="160" r="3"/><circle cx="196" cy="364" r="4"/><circle cx="371" cy="352" r="3"/></g>
 </g></svg>

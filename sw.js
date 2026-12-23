@@ -1,5 +1,5 @@
 // Offline-Betrieb: alle App-Dateien liegen im Cache. Bei jeder Änderung VERSION erhöhen.
-const VERSION = 'v4';
+const VERSION = 'v5';
 const CACHE = 'tagebuch-app-' + VERSION;
 const FILES = ['./', 'index.html', 'app.css', 'app.js', 'store.js', 'worker.js', 'manifest.webmanifest',
   'icons/icon.svg', 'icons/icon-180.png', 'icons/icon-192.png', 'icons/icon-512.png', 'vendor/instrument-sans.woff2',
